@@ -6,7 +6,7 @@ enum ID {
     Refresh=1,Hide,Close,Toggle,Expand,Tab1,Tab2,Tab3,Tab4,
     Fixed,Breathe,Cycle,Pick,Dim,Bright,Slower,Faster,Apply,Release,
     Minus,Plus,SetDpi,SaveDpi,Rate1,Rate2,Rate3,Rate4,SetRate,Shift,
-    Back,Forward,More,ProfileSelect,Activate,Dump,Language,Animation,Hotkey,Startup,ToTray,LimitDn,LimitUp,Export,Import,Restore,BrightnessTrack,PeriodTrack,Diagnostics,LogFile,
+    Back,Forward,More,ProfileSelect,Activate,Dump,Language,Animation,Hotkey,Startup,ToTray,LimitDn,LimitUp,Export,Import,Restore,BrightnessTrack,PeriodTrack,Diagnostics,LogFile,Maker,
     ColorBase=100,StageBase=120,PresetBase=130,SlotBase=140
 };
 struct Hit {int id;float x,y,w,h;W tip;bool enabled;};
@@ -21,6 +21,9 @@ struct Panel {
     static constexpr int width=600;
     int height()const{return page?492:414;}
     W tr(const wchar_t* ru,const wchar_t* en)const{return opt.ru?ru:en;}
+    const wchar_t* makerUrl()const{
+        return opt.ru?L"https://mickpro.net/ru/":L"https://mickpro.net/en/";
+    }
     W battery()const{
         if(!s.online)return tr(L"Нет связи",L"Disconnected");
         switch(s.status){
@@ -132,7 +135,10 @@ struct Panel {
         d.crest(53,41,21);
         d.spaced(L"AETHER",146.f,36,24.5f,20.f,gold);
         d.spaced(L"CONTROL",146,56,9.5f,13,muted,L"Segoe UI");
-        d.line(223,41,435,41,0x786044,.8f);
+        d.line(225,41,258,41,0x846945,.9f);
+        d.line(400,41,433,41,0x846945,.9f);
+        d.maker(329,41,hot==Maker);
+        add(Maker,265,29,128,24,makerUrl());
         for(float x:{225.f,433.f})d.poly({{x-3,41},{x,38},{x+3,41},{x,44}},brass);
         for(int j=0;j<3;j++){
             float x=468+j*43.f;int id=Refresh+j;

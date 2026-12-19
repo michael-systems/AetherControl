@@ -15,7 +15,7 @@ inline W timeName(){
     return b;
 }
 struct Options {
-    bool ru=true,hide=true,animate=true,hotkey=false;
+    bool ru=false,hide=true,animate=true,hotkey=false;
     int threshold=20;
     Scene scene;
     std::array<int,5> presets{400,800,1200,1600,3200};
@@ -62,6 +62,11 @@ struct Options {
     }
     bool save(const W& path)const{
         if(!validate())return false;
+        // Preserve an unreadable or malformed original even on a later settings change.
+        DWORD attr=GetFileAttributesW(path.c_str());
+        if(attr==INVALID_FILE_ATTRIBUTES){
+            if(GetLastError()!=ERROR_FILE_NOT_FOUND)return false;
+        }else if((attr&(FILE_ATTRIBUTE_DIRECTORY|FILE_ATTRIBUTE_REPARSE_POINT))||!read(path))return false;
         auto str=serialize();
         W tmp=path+L"."+timeName()+L".tmp";
         {
@@ -69,7 +74,10 @@ struct Options {
             DWORD n=0;
             if(!f.valid()||!WriteFile(f.h,str.c_str(),DWORD(str.size()),&n,nullptr)||n!=str.size()||!FlushFileBuffers(f.h))return false;
         }
-        return MoveFileExW(tmp.c_str(),path.c_str(),MOVEFILE_WRITE_THROUGH|MOVEFILE_REPLACE_EXISTING)!=0;
+        DWORD flags=MOVEFILE_WRITE_THROUGH;
+        if(attr!=INVALID_FILE_ATTRIBUTES)flags|=MOVEFILE_REPLACE_EXISTING;
+        if(MoveFileExW(tmp.c_str(),path.c_str(),flags))return true;
+        DeleteFileW(tmp.c_str());return false;
     }
 };
 inline W config(){return folder()+L"AetherControl.cfg";}

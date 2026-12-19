@@ -79,6 +79,33 @@ struct Draw {
             g.DrawString(s.c_str(),-1,&fit,RectF(x,y,w,h),&format,&b);
         }else g.DrawString(s.c_str(),-1,&font,RectF(x,y,w,h),&format,&b);
     }
+    void maker(float cx,float cy,bool hover){
+        FontFamily face(L"Georgia");
+        StringFormat fmt(StringFormat::GenericTypographic());
+        GraphicsPath letters;
+        letters.AddString(L"Michael Systems",-1,&face,FontStyleItalic,16.f,PointF(0,0),&fmt);
+        RectF bounds;
+        letters.GetBounds(&bounds);
+        Matrix place;
+        place.Translate(cx-bounds.X-bounds.Width/2,cy-bounds.Y-bounds.Height/2);
+        letters.Transform(&place);
+        // Engraved edge and a soft halo confined to the lettering.
+        if(hover){
+            for(int i=1;i<=7;i++){
+                Pen light(color(0xff9d29,(9-i)*(9-i)/2),1.25f*i);
+                light.SetLineJoin(LineJoinRound);
+                g.DrawPath(&light,&letters);
+            }
+        }
+        SolidBrush shadow(color(0x050706,200));
+        auto state=g.Save();
+        g.TranslateTransform(0,1);
+        g.FillPath(&shadow,&letters);
+        g.Restore(state);
+        LinearGradientBrush metalInk(PointF(cx,cy-8),PointF(cx,cy+8),
+            color(hover?0xffedbc:0xe0be86),color(hover?0xffb34c:0xb78b54));
+        g.FillPath(&metalInk,&letters);
+    }
     void spaced(const W& s,float cx,float cy,float size,float space,C c,const wchar_t* font=L"Georgia"){
         float x=cx-space*(float(s.size())-1)/2;
         for(auto ch:s){label(W(1,ch),x-size,cy-size,size*2,2*size,size,c,1,false,font);x+=space;}

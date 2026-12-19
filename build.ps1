@@ -1,4 +1,4 @@
-param([switch]$Probe,[switch]$Tests,[switch]$Backup,[switch]$LightTest,[switch]$Icon,[switch]$Integration,[switch]$Visual,[switch]$Motion,[switch]$RateCheck,[switch]$RestoreDpi)
+param([switch]$Probe,[switch]$Tests,[switch]$Backup,[switch]$LightTest,[switch]$Icon,[switch]$Integration,[switch]$Visual,[switch]$Motion,[switch]$RateCheck,[switch]$RestoreDpi,[switch]$Signature)
 $ErrorActionPreference = 'Stop'
 Set-Location -LiteralPath $PSScriptRoot
 $build = Join-Path $PSScriptRoot 'build'
@@ -15,7 +15,10 @@ $env:LIB = "$vc\lib\x64;$kit\Lib\$ver\ucrt\x64;$kit\Lib\$ver\um\x64"
 $env:PATH = "$vc\bin\Hostx64\x64;$kit\bin\$ver\x64;$env:PATH"
 $opts = @('/nologo','/std:c++20','/utf-8','/EHsc','/permissive-','/W4','/wd4244','/wd4305','/O2','/MT','/GS','/Gy','/Gw','/Brepro','/DUNICODE','/D_UNICODE','/DNOMINMAX','/DWIN32_LEAN_AND_MEAN','/Isrc','/Fobuild\')
 $link = @('/link','/INCREMENTAL:NO','/OPT:REF,ICF','/Brepro','hid.lib','setupapi.lib','user32.lib','advapi32.lib')
-if ($RestoreDpi) {
+if ($Signature) {
+    & cl @opts tests\signature.cpp /Febuild\signature.exe @link /SUBSYSTEM:CONSOLE gdiplus.lib gdi32.lib shell32.lib comdlg32.lib comctl32.lib ole32.lib dwmapi.lib
+    if ($LASTEXITCODE -eq 0) { & .\build\signature.exe }
+} elseif ($RestoreDpi) {
     & cl @opts tests\restore_dpi.cpp /Febuild\restore_dpi.exe @link
 } elseif ($RateCheck) {
     & cl @opts tests\rate_check.cpp /Febuild\rate_check.exe @link gdi32.lib

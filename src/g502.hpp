@@ -264,7 +264,7 @@ public:
         try{
             Trace diag(r.trace);
             if(diag.current){diag.mem=memory;
-                Trace::log("0.9.1 source=%s action=%s requested=%d profile_from=%d profile_to=%d",r.source,actionName(r.action),r.value,r.from,r.to);
+                Trace::log("0.9.2 source=%s action=%s requested=%d profile_from=%d profile_to=%d",r.source,actionName(r.action),r.value,r.from,r.to);
                 lightingEnvironment();
             }
             if(r.action==Action::Close){release();disconnect();return result;}

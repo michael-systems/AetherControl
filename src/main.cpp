@@ -28,7 +28,7 @@ struct App:Panel {
     std::thread worker;
     std::unique_ptr<Module> device=std::make_unique<G502>();
     std::unique_ptr<Bitmap> buffer;
-    POINT lastPointer{};
+    POINT lastPointer{},makerPress{};
     bool trayInstalled=false,rateAfterRead=false,rateDirty=false,pendingWake=false;
     bool writing=false;
     int retry=0;
@@ -386,7 +386,7 @@ struct App:Panel {
             for(int i=0;i<count;i++)if(hits[i].id==focus)pos=i;
             for(int n=0;n<count;n++){
                 pos=(pos+(reverse?-1:1)+count)%count;
-                if(hits[pos].enabled){focus=hits[pos].id;break;}
+                if(hits[pos].enabled&&hits[pos].id!=Maker){focus=hits[pos].id;break;}
             }
             redraw();
         }
@@ -482,6 +482,10 @@ struct App:Panel {
     LRESULT handle(UINT msg,WPARAM wp,LPARAM lp){
         if(msg&&msg==explorerRestart){refreshTray(true);return 0;}
         auto hit=[&](){return at(GET_X_LPARAM(lp)/scale,GET_Y_LPARAM(lp)/scale);};
+        auto makerDrag=[&](){
+            return std::abs(GET_X_LPARAM(lp)-makerPress.x)>=GetSystemMetricsForDpi(SM_CXDRAG,GetDpiForWindow(hwnd))||
+                   std::abs(GET_Y_LPARAM(lp)-makerPress.y)>=GetSystemMetricsForDpi(SM_CYDRAG,GetDpiForWindow(hwnd));
+        };
         switch(msg){
         case WM_CREATE:{
             explorerRestart=RegisterWindowMessageW(L"TaskbarCreated");
@@ -494,7 +498,7 @@ struct App:Panel {
             request(Action::Scan);return 0;
         }
         case WM_NOTIFY:if(reinterpret_cast<NMHDR*>(lp)->code==TTN_GETDISPINFOW){
-            tipText=tip(hot);
+            tipText=hot==Maker?makerUrl():tip(hot);
             reinterpret_cast<NMTTDISPINFOW*>(lp)->lpszText=tipText.data();
             return 0;
         }break;
@@ -502,6 +506,7 @@ struct App:Panel {
         case WM_PAINT:draw();return 0;
         case WM_MOUSEMOVE:{
             auto id=hit();
+            if(down==Maker&&(id!=Maker||makerDrag()))down=0;
             if(down==PeriodTrack||down==BrightnessTrack)track(down,GET_X_LPARAM(lp)/scale);
             if(id!=hot){hot=id;SendMessageW(tooltip,TTM_POP,0,0);redraw();}
             TRACKMOUSEEVENT t{sizeof t,TME_LEAVE,hwnd,0};TrackMouseEvent(&t);
@@ -511,6 +516,7 @@ struct App:Panel {
         case WM_LBUTTONDOWN:
             focus=0;down=hit();
             if(down){
+                if(down==Maker)makerPress={GET_X_LPARAM(lp),GET_Y_LPARAM(lp)};
                 SetCapture(hwnd);
                 if(down==PeriodTrack||down==BrightnessTrack)track(down,GET_X_LPARAM(lp)/scale);
             }
@@ -520,7 +526,13 @@ struct App:Panel {
         case WM_LBUTTONUP:{
             int id=down;down=0;ReleaseCapture();
             if(id==PeriodTrack||id==BrightnessTrack)persist();
-            else if(id&&hit()==id)activate(id);
+            else if(id==Maker){
+                // Only a complete left click on the mark may invoke the browser.
+                if(hit()==Maker&&!makerDrag()&&!exitRequested&&!audit){
+                    if(INT_PTR(ShellExecuteW(hwnd,L"open",makerUrl(),nullptr,nullptr,SW_SHOWNORMAL))<=32)
+                        notify(tr(L"Не удалось открыть сайт автора",L"Could not open the author’s site"));
+                }
+            }else if(id&&hit()==id)activate(id);
             redraw();return 0;
         }
         case WM_KEYDOWN:keys(int(wp));return 0;
@@ -554,10 +566,14 @@ struct App:Panel {
         }
         return p?p->handle(m,w,l):DefWindowProcW(wnd,m,w,l);
     }
-    int run(HINSTANCE module,W args){
+    bool loadStartup(const W& args){
         trayTest=args==L"--measure-tray";audit=args==L"--inspect"||trayTest;
         if(audit){log.open(std::filesystem::path(folder()+(trayTest?L"tray.txt":L"inspection.txt")));opt.ru=true;forcedScale=1;}
         else if(auto v=Options::read(config()))opt=*v;
+        return trayTest||args==L"--tray";
+    }
+    int run(HINSTANCE module,const W& args){
+        bool startHidden=loadStartup(args);
         WNDCLASSEXW c{sizeof c};c.hInstance=module;c.lpfnWndProc=proc;c.lpszClassName=appClass;
         c.hCursor=LoadCursorW(nullptr,IDC_ARROW);c.hIcon=LoadIconW(module,MAKEINTRESOURCEW(1));c.hIconSm=c.hIcon;
         RegisterClassExW(&c);
@@ -565,7 +581,7 @@ struct App:Panel {
             30,30,width,height(),nullptr,nullptr,module,this))return 1;
         DWORD rounded=DWMWCP_ROUND;DwmSetWindowAttribute(hwnd,DWMWA_WINDOW_CORNER_PREFERENCE,&rounded,sizeof rounded);
         sizeToPanel(true);
-        if(trayTest||args==L"--tray")hide();
+        if(startHidden)hide();
         else{ShowWindow(hwnd,SW_SHOW);UpdateWindow(hwnd);SetTimer(hwnd,heartbeat,15000,nullptr);}
         MSG msg{};while(GetMessageW(&msg,nullptr,0,0)>0){TranslateMessage(&msg);DispatchMessageW(&msg);}
         if(worker.joinable())worker.join();
@@ -574,6 +590,12 @@ struct App:Panel {
 };
 }
 int WINAPI wWinMain(HINSTANCE h,HINSTANCE,PWSTR args,int){
+    // Read-only package check. Return before singleton activation, UI or HID access.
+    if(!wcscmp(args,L"--check-startup")||!wcscmp(args,L"--check-startup --tray")){
+        ac::App probe;
+        bool tray=probe.loadStartup(wcscmp(args,L"--check-startup")?L"--tray":L"");
+        return (tray?20:10)+int(probe.opt.ru);
+    }
     ac::Handle lock(CreateMutexW(nullptr,FALSE,L"Local\\Aether.Control.1"));
     if(GetLastError()==ERROR_ALREADY_EXISTS){
         if(auto window=FindWindowW(ac::appClass,nullptr))PostMessageW(window,ac::showApp,0,0);

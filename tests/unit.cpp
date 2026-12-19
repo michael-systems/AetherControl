@@ -33,16 +33,29 @@ int main(){
     s.minimum=100;s.maximum=25600;s.step=50;
     check(s.accepts(100)&&s.accepts(25600)&&!s.accepts(90)&&!s.accepts(25700)&&!s.accepts(115));
     Options cfg;check(cfg.validate());cfg.scene.brightness=101;check(!cfg.validate());cfg.scene.brightness=40;
+    check(!cfg.ru);
     cfg.threshold=3;check(!cfg.validate());cfg.threshold=15;
     cfg.diagnostic=true;cfg.light={123,true,true,{10,0xff0000,64,3500}};
     check(cfg.light.desired()&&cfg.light.requested().effect==0);
     auto name=folder()+L"unit-"+timeName()+L".cfg";
     check(cfg.save(name));auto copy=Options::read(name);check(copy&&copy->serialize()==cfg.serialize());
     check(DeleteFileW(name.c_str()));
+    for(bool ru:{true,false}){
+        cfg.ru=ru;
+        check(cfg.save(name));
+        auto restart=Options::read(name);
+        check(restart&&restart->ru==ru&&restart->serialize()==cfg.serialize());
+    }
+    check(DeleteFileW(name.c_str()));
     std::string v1="Aether-1\n1 1 0 1 15\n3 255 70 3000\n400 800 1200 1600 3200\n0 0\n";
     saveNew(name,v1.data(),DWORD(v1.size()));
     auto old=Options::read(name);
     check(old&&old->scene.effect==3&&!old->light.desired()&&!old->diagnostic);
+    check(DeleteFileW(name.c_str()));
+    check(old&&old->ru);
+    saveNew(name,"bad",3);
+    check(!Options::read(name));
+    check(!cfg.save(name)&&!Options::read(name));
     check(DeleteFileW(name.c_str()));
     cfg.light.unit=0;check(!cfg.validate());cfg.light.unit=123;
     cfg.light.off=false;check(cfg.light.requested().effect==10);
